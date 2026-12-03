@@ -8,6 +8,7 @@ import collections
 import json
 
 import factory
+import gym
 import library
 
 SAME = lambda a, b: " ".join(str(a).split()).lower() == " ".join(str(b).split()).lower()
@@ -63,7 +64,23 @@ def factory_reads(task, it):
     return [(th.lookup[op], arg, value) for op, arg, value in dict.fromkeys(need)]
 
 
+def gym_reads(task, it):
+    """The reads that decide this request on the gym desk."""
+    db, mid = task["db"], task["customer_id"]
+    if mid is None:
+        return []
+    me = ("get_member", "member_id", mid)
+    if it["type"] == "freeze":
+        return [me]
+    if it["type"] == "cancel":
+        late = it["allowed"] or it["rule"] == "late"
+        return [("get_booking", "booking_id", it["booking_id"])] + [("get_class", "class_id", db["bookings"][it["booking_id"]]["class_id"])] * late
+    spot, held = ("get_class", "class_id", it["class_id"]), [("get_booking", "booking_id", k) for k in db["members"][mid]["booking_ids"]]
+    return {"": [me, spot] + held, "frozen": [me], "tier": [me, spot], "full": [spot], "booking_count": [me] + held}[it["rule"]]
+
+
 DESKS = {"library": (library, library_reads, lambda task, it: library.write_call(it)),
+         "gym": (gym, gym_reads, lambda task, it: gym.write_call(it)),
          "factory": (factory, factory_reads, lambda task, it: factory.write_call(factory.THEMES[task["card"]["theme"]], it))}
 
 
