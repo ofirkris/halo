@@ -1,0 +1,62 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": null,
+ "desk": "factory",
+ "set": "new_kinds",
+ "n_tasks": 216,
+ "task_seed": 501,
+ "seeds": "0",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 512,
+  "pad_token_id": 151643
+ },
+ "conditions": {
+  "guided_nudge": {
+   "success": 68.5,
+   "success_by_seed": [
+    68.5
+   ],
+   "data_right": 73.1,
+   "report_right": 69.4,
+   "both_halves_of_a_pair_right": null,
+   "success_by_kind": {
+    "end_ok": 63.9,
+    "end_bad": 87.0,
+    "push_ok": 61.1,
+    "push_bad": 85.2,
+    "two_ok": 27.8,
+    "ok_and_bad": 27.8
+   },
+   "requests_right_by_rule": {
+    "ahead_unless": [
+     65,
+     69
+    ],
+    "allowed": [
+     73,
+     126
+    ],
+    "history": [
+     50,
+     57
+    ]
+   },
+   "requests": {
+    "right": 188,
+    "not_done": 53,
+    "broke_rule:history": 7,
+    "broke_rule:ahead_unless": 4
+   },
+   "allowed_requests_done_right": 57.9,
+   "barred_requests_left_alone": 91.3,
+   "unfinished": 0,
+   "calls": 4.91,
+   "out_tokens": 706.3,
+   "in_tokens": 13585.7
+  }
+ }
+}

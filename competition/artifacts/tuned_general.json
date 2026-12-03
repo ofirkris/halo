@@ -1,0 +1,34 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": "/out/sft_v5b/checkpoint-642",
+ "seeds": "0",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 640,
+  "pad_token_id": 151643
+ },
+ "items": {
+  "math": 200,
+  "form": 120,
+  "tool": 116
+ },
+ "right": {
+  "math": 92.5,
+  "form": 94.2,
+  "tool": 81.9
+ },
+ "right_by_seed": {
+  "math": [
+   92.5
+  ],
+  "form": [
+   94.2
+  ],
+  "tool": [
+   81.9
+  ]
+ }
+}

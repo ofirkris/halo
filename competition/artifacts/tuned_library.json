@@ -1,0 +1,89 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": "/out/sft_v5b/checkpoint-642",
+ "desk": "library",
+ "set": "fresh",
+ "n_tasks": 216,
+ "task_seed": 501,
+ "seeds": "0",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 512,
+  "pad_token_id": 151643
+ },
+ "conditions": {
+  "plain": {
+   "success": 91.2,
+   "success_by_seed": [
+    91.2
+   ],
+   "data_right": 91.2,
+   "report_right": 91.2,
+   "both_halves_of_a_pair_right": null,
+   "success_by_kind": {
+    "renew_ok": 77.8,
+    "renew_bad": 94.4,
+    "hold_ok": 100,
+    "hold_bad": 100,
+    "cancel_hold_ok": 94.4,
+    "cancel_hold_ready": 100,
+    "not_yours": 100,
+    "no_identity": 100,
+    "two_ok": 77.8,
+    "ok_and_bad": 77.8
+   },
+   "requests_right_by_rule": {
+    "allowed": [
+     108,
+     126
+    ],
+    "fines": [
+     16,
+     16
+    ],
+    "hold_count": [
+     4,
+     4
+    ],
+    "identity": [
+     18,
+     18
+    ],
+    "not_yours": [
+     18,
+     18
+    ],
+    "overdue": [
+     11,
+     13
+    ],
+    "renew_limit": [
+     11,
+     11
+    ],
+    "status": [
+     32,
+     32
+    ],
+    "waiting_list": [
+     14,
+     14
+    ]
+   },
+   "requests": {
+    "right": 232,
+    "not_done": 18,
+    "broke_rule:overdue": 2
+   },
+   "allowed_requests_done_right": 85.7,
+   "barred_requests_left_alone": 98.4,
+   "unfinished": 0,
+   "calls": 4.43,
+   "out_tokens": 347.7,
+   "in_tokens": 8320.4
+  }
+ }
+}

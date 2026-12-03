@@ -1,14 +1,14 @@
 # SFT: Qwen3-4B LoRA on help-desk episodes written by the scripted careful agent of the factory desks (make_sft_rows.py), plus keep rows (make_keep_rows.py).
-# Launch from the repository root inside the stock Halo image:
-#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py competition/entry/sft_desk_qwen3_4b_lora.yaml
-
+# From the repository root inside the stock Halo image:
+#   hf download kriss/helpdesk-rules-episodes train.jsonl --repo-type dataset --local-dir /tmp/desk_data
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py competition/entry/sft_desk_qwen3_4b_lora.yaml --report_to=none
 # --- Model ---
 model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
 model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
 
 # --- Dataset: one row per episode, OpenAI tool-use shape, tool schemas in the "tools" column ---
 dataset:
-- /data/sft_rows_final.jsonl
+- /tmp/desk_data/train.jsonl
 conversation_field: messages
 tools_field: tools
 assistant_message_template: "<|im_start|>assistant\n"
@@ -45,7 +45,7 @@ max_length: 8192
 packing: false
 
 # --- Output ---
-output_dir: /out/sft_v5
+output_dir: /tmp/sft_desk_qwen3_4b_lora
 eval_strategy: steps
 eval_steps: 100
 save_strategy: epoch

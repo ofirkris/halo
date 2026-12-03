@@ -1,0 +1,62 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": "/out/sft_v5b/checkpoint-642",
+ "desk": "factory",
+ "set": "new_kinds",
+ "n_tasks": 216,
+ "task_seed": 501,
+ "seeds": "0",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 512,
+  "pad_token_id": 151643
+ },
+ "conditions": {
+  "plain": {
+   "success": 78.2,
+   "success_by_seed": [
+    78.2
+   ],
+   "data_right": 78.2,
+   "report_right": 78.2,
+   "both_halves_of_a_pair_right": null,
+   "success_by_kind": {
+    "end_ok": 69.4,
+    "end_bad": 90.7,
+    "push_ok": 83.3,
+    "push_bad": 87.0,
+    "two_ok": 44.4,
+    "ok_and_bad": 55.6
+   },
+   "requests_right_by_rule": {
+    "ahead_unless": [
+     68,
+     69
+    ],
+    "allowed": [
+     90,
+     126
+    ],
+    "history": [
+     46,
+     57
+    ]
+   },
+   "requests": {
+    "right": 204,
+    "not_done": 36,
+    "broke_rule:history": 11,
+    "broke_rule:ahead_unless": 1
+   },
+   "allowed_requests_done_right": 71.4,
+   "barred_requests_left_alone": 90.5,
+   "unfinished": 0,
+   "calls": 5.66,
+   "out_tokens": 466.1,
+   "in_tokens": 10441.5
+  }
+ }
+}

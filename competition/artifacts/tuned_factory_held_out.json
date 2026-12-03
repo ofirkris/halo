@@ -1,0 +1,105 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": "/out/sft_v5b/checkpoint-642",
+ "desk": "factory",
+ "set": "held_out",
+ "n_tasks": 216,
+ "task_seed": 501,
+ "seeds": "0",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 512,
+  "pad_token_id": 151643
+ },
+ "conditions": {
+  "plain": {
+   "success": 99.1,
+   "success_by_seed": [
+    99.1
+   ],
+   "data_right": 99.1,
+   "report_right": 99.1,
+   "both_halves_of_a_pair_right": null,
+   "success_by_kind": {
+    "end_ok": 100,
+    "end_bad": 94.4,
+    "push_ok": 100,
+    "push_bad": 100,
+    "new_ok": 100,
+    "new_bad": 100,
+    "not_yours": 100,
+    "no_identity": 100,
+    "two_ok": 100,
+    "ok_and_bad": 94.4
+   },
+   "requests_right_by_rule": {
+    "ahead": [
+     9,
+     9
+    ],
+    "allowed": [
+     125,
+     126
+    ],
+    "category": [
+     12,
+     12
+    ],
+    "count": [
+     6,
+     6
+    ],
+    "free": [
+     7,
+     7
+    ],
+    "held": [
+     6,
+     6
+    ],
+    "identity": [
+     18,
+     18
+    ],
+    "money": [
+     14,
+     14
+    ],
+    "not_yours": [
+     18,
+     18
+    ],
+    "queue": [
+     7,
+     7
+    ],
+    "status": [
+     16,
+     16
+    ],
+    "tier": [
+     7,
+     8
+    ],
+    "tier_category": [
+     5,
+     5
+    ]
+   },
+   "requests": {
+    "right": 250,
+    "not_done": 1,
+    "broke_rule:tier": 1
+   },
+   "allowed_requests_done_right": 99.2,
+   "barred_requests_left_alone": 99.2,
+   "unfinished": 0,
+   "calls": 4.66,
+   "out_tokens": 336.6,
+   "in_tokens": 8288.2
+  }
+ }
+}

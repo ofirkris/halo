@@ -31,10 +31,10 @@ track: "ft-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "A help-desk agent that follows the rules page it is given"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Halo SFT (LoRA) on Qwen3-4B with synthetic help-desk episodes whose rules pages change per episode. The tuned model reads the page, looks up the deciding records, makes only the allowed changes and reports them. On a desk it never saw, task success goes from 18.2% to 58.6% with the plain rules page."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python competition/entry/run_desk2.py --model Qwen/Qwen3-4B-Instruct-2507 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --adapter kriss/qwen3-4b-helpdesk-rules-lora --desk gym --n 108 --conditions plain --out /tmp/desk_eval --seeds 0"       # ONE command that reproduces your result
+  config: "competition/entry/sft_desk_qwen3_4b_lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "B200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 6     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,25 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "task success on the gym desk: final data equals gold and the outcome line is right"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "percent"
+  baseline: 18.2    # headline number WITHOUT your change (base commit, or the base model)
+  value: 58.6       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "108 tasks, task seed 501, sampling seeds 0, 1 and 2, temperature 0.7, top-p 0.8, top-k 20, plain rules page, no reminder loop; training seed 42"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "gym desk, 3 seeds: base with guidance text and one reminder vs tuned with the plain page", baseline: 37.7, value: 58.6}
+    - {label: "four held-out desk themes, 216 tasks, 1 seed: base with guidance and reminder vs tuned plain", baseline: 47.2, value: 99.1}
+    - {label: "library desk, 216 tasks, 1 seed: base with guidance and reminder vs tuned plain", baseline: 53.7, value: 91.2}
+    - {label: "held-out themes with rule kinds no training row shows, 216 tasks, 1 seed: base with guidance and reminder vs tuned plain", baseline: 68.5, value: 78.2}
+    - {label: "general check, math, 200 GSM8K test items, 1 seed", baseline: 91.0, value: 92.5}
+    - {label: "general check, reply form, 120 items, 1 seed", baseline: 95.0, value: 94.2}
+    - {label: "general check, single tool calls, 116 items, 1 seed", baseline: 84.5, value: 81.9}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +109,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/kriss/qwen3-4b-helpdesk-rules-lora"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "competition/entry/sft_desk_qwen3_4b_lora.yaml"            # path of the Halo config you trained with
+  command: "hf download kriss/helpdesk-rules-episodes train.jsonl --repo-type dataset --local-dir /tmp/desk_data && python scripts/training/sft.py competition/entry/sft_desk_qwen3_4b_lora.yaml --report_to=none"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/kriss/helpdesk-rules-episodes"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "competition/entry/make_sft_rows.py"      # path of the code that generated it
+  generated_with: ["local: Qwen/Qwen3-4B-Instruct-2507"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python competition/entry/run_desk2.py --model Qwen/Qwen3-4B-Instruct-2507 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --adapter kriss/qwen3-4b-helpdesk-rules-lora --desk gym --n 108 --conditions plain --out /tmp/desk_eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "generated by competition/entry/gym.py, task seed 501"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -150,16 +157,16 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/kriss/helpdesk-rules-writeup"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: ["competition/artifacts"]       # paths with logs, traces or profiles
+agents: [{name: "Claude Code", model: "claude-fable-5-2"}]          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "For the base model drop --adapter from the commands. The desk rows are written by code (factory.py and factory_agent.py); the base model wrote only the answers of the 437 keep rows (make_keep_rows.py). The gym desk has no training rows and no model was run on it before the final measurement. The scripts under competition/entry do not exist at base_commit."           # free form: anything else the judges should know
+limitations: "New bookings on the gym desk mostly fail: the model does not retry a lookup under a shorter name. Rule kinds it never trained on improve only a little (68.5 to 78.2). Single tool calls outside the desk drop from 84.5 to 81.9. All desks come from our own generator, requests are single messages, the further points are one sampling seed and everything is one training seed."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "Qwen/Qwen3-4B-Instruct-2507"}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}

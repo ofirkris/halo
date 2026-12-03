@@ -1,0 +1,100 @@
+{
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "adapter": null,
+ "desk": "gym",
+ "set": "fresh",
+ "n_tasks": 108,
+ "task_seed": 501,
+ "seeds": "0,1,2",
+ "generation": {
+  "do_sample": true,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "max_new_tokens": 512,
+  "pad_token_id": 151643
+ },
+ "conditions": {
+  "plain": {
+   "success": 18.2,
+   "success_by_seed": [
+    18.5,
+    17.6,
+    18.5
+   ],
+   "data_right": 47.2,
+   "report_right": 33.6,
+   "both_halves_of_a_pair_right": null,
+   "success_by_kind": {
+    "book_ok": 0,
+    "book_bad": 0,
+    "cancel_ok": 11.1,
+    "cancel_bad": 81.5,
+    "freeze_ok": 0,
+    "freeze_bad": 51.9,
+    "not_yours": 44.4,
+    "no_identity": 29.6,
+    "two_ok": 0,
+    "ok_and_bad": 0
+   },
+   "requests_right_by_rule": {
+    "allowed": [
+     13,
+     189
+    ],
+    "booking_count": [
+     12,
+     12
+    ],
+    "freeze_limit": [
+     9,
+     9
+    ],
+    "frozen": [
+     6,
+     6
+    ],
+    "full": [
+     36,
+     36
+    ],
+    "identity": [
+     15,
+     27
+    ],
+    "late": [
+     15,
+     15
+    ],
+    "not_yours": [
+     27,
+     27
+    ],
+    "status": [
+     21,
+     21
+    ],
+    "tenure": [
+     15,
+     15
+    ],
+    "tier": [
+     18,
+     21
+    ]
+   },
+   "requests": {
+    "right": 187,
+    "not_done": 176,
+    "broke_rule:identity": 12,
+    "broke_rule:tier": 3
+   },
+   "allowed_requests_done_right": 6.9,
+   "barred_requests_left_alone": 92.1,
+   "unfinished": 0,
+   "calls": 3.83,
+   "out_tokens": 218.7,
+   "in_tokens": 6591.6
+  }
+ }
+}
