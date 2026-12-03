@@ -18,11 +18,12 @@ from peft import PeftModel
 
 import clinic
 import desk2
+import factory
 import gym
 import library
 from desk import parse_calls
 
-DESKS = {"store": desk2, "clinic": clinic, "library": library, "gym": gym}
+DESKS = {"store": desk2, "clinic": clinic, "library": library, "gym": gym, "factory": factory}
 
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
@@ -92,7 +93,7 @@ def generate(texts):
             raise
         half = len(texts) // 2
         return generate(texts[:half]) + generate(texts[half:])
-schemas = desk.tool_schemas()
+task_tools = getattr(desk, "task_tools", None) or (lambda task, fixed=desk.tool_schemas(): fixed)  # a factory desk has one tool list per theme
 gen = dict(do_sample=True, temperature=a.temperature, top_p=a.top_p, top_k=a.top_k, max_new_tokens=a.max_new_tokens,
            pad_token_id=tok.pad_token_id or tok.eos_token_id)
 if a.temperature == 0:
@@ -110,7 +111,6 @@ for seed in [int(s) for s in a.seeds.split(",")]:
         guided, loop = CONDITIONS[cond]
         extra = desk.HOWTO.replace("- Keep calling tools until", TOOLS_LINE + "- Keep calling tools until") if loop == "tools" else desk.HOWTO
         extra = extra if guided else ""
-        cond_tools = schemas + EXTRA_TOOLS if loop == "tools" else schemas
         torch.manual_seed(seed)
         eps = [dict(task=t, db=copy.deepcopy(t["db"]), calls=[], results=[], notes=[], out_tokens=0, in_tokens=0, turns=0,
                     answer=None, nudged=False,
@@ -121,7 +121,8 @@ for seed in [int(s) for s in a.seeds.split(",")]:
             if not live:
                 break
             for e in live:
-                e["text"] = tok.apply_chat_template(e["msgs"], tools=cond_tools, add_generation_prompt=True, tokenize=False) \
+                e["text"] = tok.apply_chat_template(e["msgs"], tools=task_tools(e["task"]) + (EXTRA_TOOLS if loop == "tools" else []),
+                                                          add_generation_prompt=True, tokenize=False) \
                     + ("<tool_call>\n" if loop == "tools" else "")
                 e["len"] = len(tok(e["text"])["input_ids"])
             live.sort(key=lambda e: e["len"])

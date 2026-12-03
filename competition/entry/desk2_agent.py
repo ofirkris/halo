@@ -28,7 +28,7 @@ CONDITIONS = {
 
 def checklist(what, conditions):
     """The line the agent writes before it looks anything up: every condition the rules page sets for this change."""
-    return f"To {what} the rules ask {len(conditions)} things: " + "; ".join(f"({'abcdef'[i]}) {c}" for i, c in enumerate(conditions)) + "."
+    return f"To {what} the rules ask {len(conditions)} thing{'s' if len(conditions) != 1 else ''}: " + "; ".join(f"({'abcdef'[i]}) {c}" for i, c in enumerate(conditions)) + "."
 
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -76,7 +76,7 @@ def solve(task):
 
     def finish():
         line = "OUTCOME: " + ", ".join(f"{it['order_id']}={'done' if it.get('_done') else 'declined'}" for it in task["intents"])
-        text = " ".join(note + said) + "\n" + line
+        text = "\n".join(x for x in (" ".join(note), " ".join(said), line) if x)
         msgs.append({"role": "assistant", "content": text})
         return msgs, db, text
 
@@ -111,7 +111,7 @@ def solve(task):
                     break
         seen[oid] = o
         if o["customer_id"] != cid:
-            decline(it, f"(a) Order {oid} belongs to customer {o['customer_id']}; the customer I found is {cid}",
+            decline(it, f"(a) Order {oid} belongs to another customer, not to {cid}",
                     f"I can't {what}: that order is not on your account, and I can only work on your own orders.")
             continue
         own = f"(a) Order {oid} belongs to {cid}, this customer: passes."

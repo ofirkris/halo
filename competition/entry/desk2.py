@@ -19,7 +19,7 @@ REFUND_TEXT = {
                         "customer's account. It cannot go to a different card.",
     "original_only": "The refund goes only to the payment method the order was paid with.",
     "any_own": "The refund can go to any payment method on the customer's account."}
-OUTCOME_FORM = "OUTCOME: R000001=done, R000002=declined"
+OUTCOME_FORM = "OUTCOME: <id>=done, <id>=declined"
 # Guidance a deployer would add to the rules page; used only for the untrained model's best-prompt conditions.
 HOWTO = """
 

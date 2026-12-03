@@ -18,7 +18,7 @@ CLASSES = [("Morning Yoga", "yoga"), ("Power Yoga", "yoga"), ("Spin Express", "s
 TYPES = ["yoga", "spin", "pilates", "boxing", "swim"]
 HOURS = {"train": [2, 6, 12], "held_out": [4]}
 WRITES = ("book_class", "cancel_booking", "freeze_membership")
-OUTCOME_FORM = "OUTCOME: K000001=done, G0002=declined"
+OUTCOME_FORM = "OUTCOME: <id>=done, <id>=declined"
 
 TOOLS = [
     ("find_member_by_phone", "Find a member by phone number. Returns the member id.", {"phone": "string"}),

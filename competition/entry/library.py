@@ -16,7 +16,7 @@ TITLES = ["The Quiet Harbor", "Salt and Cedar", "A Map of Small Rivers", "Night 
 RENEW_DAYS = 14
 GRACE = {"train": [0, 3, 7], "held_out": [5]}
 WRITES = ("renew_loan", "place_hold", "cancel_hold")
-OUTCOME_FORM = "OUTCOME: L000001=done, B0002=declined"
+OUTCOME_FORM = "OUTCOME: <id>=done, <id>=declined"
 
 TOOLS = [
     ("find_member_by_card", "Find a member by library card number. Returns the member id.", {"card_number": "string"}),

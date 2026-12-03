@@ -13,7 +13,7 @@ from desk import FIRST, LAST, _uid, canon, parse_calls  # noqa: F401  (parse_cal
 SPECIALTIES = ["cardiology", "dermatology", "orthopedics", "neurology", "family medicine", "eye care"]
 HOURS = {"train": [24, 48, 72], "held_out": [36]}
 WRITES = ("cancel_appointment", "move_appointment", "book_appointment")
-OUTCOME_FORM = "OUTCOME: A000001=done, S00002=declined"
+OUTCOME_FORM = "OUTCOME: <id>=done, <id>=declined"
 FMT = "%Y-%m-%d %H:%M"
 
 TOOLS = [

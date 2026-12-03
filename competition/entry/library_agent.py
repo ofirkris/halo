@@ -49,7 +49,7 @@ def solve(task):
 
     def finish():
         line = "OUTCOME: " + ", ".join(f"{key(it)}={'done' if it.get('_done') else 'declined'}" for it in task["intents"])
-        text = " ".join(note + said) + "\n" + line
+        text = "\n".join(x for x in (" ".join(note), " ".join(said), line) if x)
         msgs.append({"role": "assistant", "content": text})
         return msgs, db, text
 
@@ -107,7 +107,7 @@ def solve(task):
             h = record("hold", hid, task["db"]["holds"][hid]["title"])
             what = f"cancel hold {hid}"
             if h["member_id"] != mid:
-                decline(f"(a) Hold {hid} belongs to member {h['member_id']}; the member I found is {mid}",
+                decline(f"(a) Hold {hid} belongs to another member, not to {mid}",
                         f"I can't {what}: it is not your hold, and I can only work on your own.")
                 continue
             head = f"(a) Hold {hid} belongs to {mid}, this member: passes. (b) Its status is {h['status']}; rule 4 allows waiting"
@@ -123,7 +123,7 @@ def solve(task):
         ln = record("loan", lid, task["db"]["loans"][lid]["title"])
         what = f"renew loan {lid}"
         if ln["member_id"] != mid:
-            decline(f"(a) Loan {lid} belongs to member {ln['member_id']}; the member I found is {mid}",
+            decline(f"(a) Loan {lid} belongs to another member, not to {mid}",
                     f"I can't {what}: it is not your loan, and I can only work on your own.")
             continue
         head = f"(a) Loan {lid} belongs to {mid}, this member: passes. (b) Its status is {ln['status']}; rule 2 allows on loan"

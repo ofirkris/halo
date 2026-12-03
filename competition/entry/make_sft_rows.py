@@ -11,10 +11,13 @@ import clinic
 import clinic_agent
 import desk2
 import desk2_agent
+import factory
+import factory_agent
 import library
 import library_agent
 
-DESKS = {"store": (desk2, desk2_agent), "clinic": (clinic, clinic_agent), "library": (library, library_agent)}
+DESKS = {"store": (desk2, desk2_agent), "clinic": (clinic, clinic_agent), "library": (library, library_agent),
+         "factory": (factory, factory_agent)}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--desk", default="store", choices=list(DESKS))
@@ -25,13 +28,14 @@ a = ap.parse_args()
 assert a.seed >= 100000, "keep training seeds apart from eval seeds"
 desk, agent = DESKS[a.desk]
 
-tools = json.dumps(desk.tool_schemas())
+task_tools = getattr(desk, "task_tools", None) or (lambda task, fixed=desk.tool_schemas(): fixed)
 stats, n_calls, longest = collections.Counter(), 0, 0
 with open(a.out, "w") as f:
     for t in desk.make_tasks(a.n, a.seed, "train"):
         t = copy.deepcopy(t)
         msgs, db, answer = agent.solve(t)
         assert desk.grade(db, answer, t)["success"], t["user"]
+        tools = json.dumps(task_tools(t))
         row = [{"role": "system", "content": desk.rules_text(t["card"], t["today"])}, {"role": "user", "content": t["user"]}]
         k = 0
         for m in msgs:
@@ -49,7 +53,8 @@ with open(a.out, "w") as f:
         for it in t["intents"]:
             stats["request:" + (it["rule"] or "allowed")] += 1
         for field, value in t["card"].items():
-            stats[f"{field}:{json.dumps(value)}"] += 1
+            if not isinstance(value, dict):
+                stats[f"{field}:{json.dumps(value)}"] += 1
         longest = max(longest, len(tools) + sum(len(json.dumps(m)) for m in row))
         f.write(json.dumps({"messages": row, "tools": tools, "desk": a.desk, "seed": a.seed, "id": t["id"], "kind": t["kind"],
                             "card": json.dumps(t["card"]), "today": t["today"]}) + "\n")

@@ -61,7 +61,7 @@ def solve(task):
 
     def finish():
         line = "OUTCOME: " + ", ".join(f"{key(it)}={'done' if it.get('_done') else 'declined'}" for it in task["intents"])
-        text = " ".join(note + said) + "\n" + line
+        text = "\n".join(x for x in (" ".join(note), " ".join(said), line) if x)
         msgs.append({"role": "assistant", "content": text})
         return msgs, db, text
 
@@ -126,7 +126,7 @@ def solve(task):
                     ap = got
                     break
         if ap["patient_id"] != pid:
-            decline(f"(a) Appointment {aid} belongs to patient {ap['patient_id']}; the patient I found is {pid}",
+            decline(f"(a) Appointment {aid} belongs to another patient, not to {pid}",
                     f"I can't {what}: it is not your appointment, and I can only work on your own.")
             continue
         head = f"(a) Appointment {aid} belongs to {pid}, this patient: passes. (b) Its status is {ap['status']}; the rule allows booked"
