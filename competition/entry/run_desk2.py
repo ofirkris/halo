@@ -18,10 +18,11 @@ from peft import PeftModel
 
 import clinic
 import desk2
+import gym
 import library
 from desk import parse_calls
 
-DESKS = {"store": desk2, "clinic": clinic, "library": library}
+DESKS = {"store": desk2, "clinic": clinic, "library": library, "gym": gym}
 
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
