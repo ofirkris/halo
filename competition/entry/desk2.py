@@ -177,10 +177,11 @@ def _atom(kind, db, cust, rng, used, card, today, by_id=None, owner=None):
     inside = lambda o: o["status"] == "delivered" and days_since(today, o["delivered_on"]) <= card["window"]
     outside = lambda o: o["status"] == "delivered" and not inside(o)
     pick = {"cancel_ok": can, "address_ok": can, "variant_ok": can, "variant_stock": can, "variant_balance": can,
-            "cancel_bad": lambda o: not can(o), "address_bad": lambda o: not can(o),
-            "return_ok": inside, "return_method": inside, "return_window": outside}[kind]
+            "cancel_bad": lambda o: not can(o), "address_bad": lambda o: not can(o), "variant_status": lambda o: not can(o),
+            "return_ok": inside, "return_method": inside, "return_window": outside,
+            "return_status": lambda o: o["status"] != "delivered"}[kind]
     pool = [x for x in orders if pick(x)]
-    if kind in ("cancel_bad", "address_bad"):  # lean toward the status next to the line
+    if kind in ("cancel_bad", "address_bad", "variant_status"):  # lean toward the status next to the line
         near = [x for x in pool if x["status"] in ("processing", "shipped")]
         pool = near if near and rng.random() < 0.7 else pool
     o = rng.choice(pool)
@@ -210,7 +211,7 @@ def _atom(kind, db, cust, rng, used, card, today, by_id=None, owner=None):
         gift = next(m for m in pm if pm[m]["type"] == "gift_card")
         cards = [m for m in pm if pm[m]["type"] == "card"]
         # the payment method is drawn so that naming a gift card says nothing about the outcome
-        p_gift = {"variant_ok": 0.75, "variant_stock": 0.5, "variant_balance": 1.0}[kind]
+        p_gift = {"variant_ok": 0.75, "variant_stock": 0.5, "variant_balance": 1.0, "variant_status": 0.6}[kind]
         mid = gift if rng.random() < p_gift else rng.choice(cards)
         if kind == "variant_balance" and variants[new]["price"] - item["price"] < 800:
             variants[new]["price"] = item["price"] + rng.randint(800, 4000)
@@ -242,7 +243,7 @@ def _atom(kind, db, cust, rng, used, card, today, by_id=None, owner=None):
 
 
 OK = ["cancel_ok", "address_ok", "variant_ok", "return_ok"]
-BAD = ["cancel_bad", "address_bad", "variant_stock", "return_window", "return_method"]
+BAD = ["cancel_bad", "address_bad", "variant_stock", "variant_status", "return_window", "return_method", "return_status"]
 KINDS = ["cancel_ok", "cancel_bad", "address_ok", "address_bad", "variant_ok", "variant_bad", "return_ok", "return_bad",
          "not_yours", "no_identity", "two_ok", "ok_and_bad"]
 
@@ -273,10 +274,10 @@ def _build(i, rng, split):
              f"I'm {cust['first_name']} {cust['last_name']}, zip code {cust['address']['zip']}.")
     used, cid, money, ask = set(), cust["customer_id"], [], ""
     at = lambda k, **kw: _atom(k, db, cust, rng, used, card, today, **kw)
-    if kind == "return_bad" and card["refund_to"] == "any_own":
-        sub = ["return_window"]
-    else:
-        sub = {"variant_bad": ["variant_stock", "variant_balance"], "return_bad": ["return_window", "return_method"]}.get(kind, [kind])
+    sub = {"variant_bad": ["variant_stock", "variant_balance", "variant_status"],
+           "return_bad": ["return_window", "return_method", "return_status"]}.get(kind, [kind])
+    if card["refund_to"] == "any_own":
+        sub = [k for k in sub if k != "return_method"]
     if kind == "not_yours":
         parts = [at(rng.choice(["cancel_ok", "address_ok"]), by_id=True, owner=other)]
     elif kind == "no_identity":
