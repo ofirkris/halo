@@ -1,6 +1,7 @@
 """Writes "keep" rows for Halo SFT: the base model's own answers to public everyday instructions (Dolly 15k), so a
 tuned model keeps answering ordinary requests the way the base model does. No desk, no tools, no keys.
-Only answers the model finished inside the token limit are kept.
+Only answers the model finished inside the token limit are kept. Rows carry an empty tool list, so they can be
+appended to the desk rows in one file.
 Usage: python make_keep_rows.py --model Qwen/Qwen3-4B-Instruct-2507 --n 640 --out /path/keep_rows.jsonl"""
 import argparse
 import json
@@ -46,5 +47,5 @@ with open(a.out, "w") as f:
             if end_id in new.tolist() and reply:
                 kept += 1
                 f.write(json.dumps({"messages": [{"role": "user", "content": prompts[i]}, {"role": "assistant", "content": reply}],
-                                    "desk": "keep", "seed": a.seed, "id": i}) + "\n")
+                                    "tools": "[]", "desk": "keep", "seed": a.seed, "id": i}) + "\n")
 print(json.dumps({"asked": a.n, "kept": kept, "source": "databricks/databricks-dolly-15k"}))
