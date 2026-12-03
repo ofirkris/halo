@@ -18,9 +18,10 @@ from peft import PeftModel
 
 import clinic
 import desk2
+import library
 from desk import parse_calls
 
-DESKS = {"store": desk2, "clinic": clinic}
+DESKS = {"store": desk2, "clinic": clinic, "library": library}
 
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
@@ -162,7 +163,7 @@ for seed in [int(s) for s in a.seeds.split(",")]:
                     if not calls:
                         if loop == "nudge" and not e["nudged"]:
                             e["nudged"] = True
-                            made = [f"{c[0]} on {c[1].get('order_id')}" for c, r in zip(e["calls"], e["results"])
+                            made = [f"{c[0]} on {c[1].get('order_id') or json.dumps(c[1])}" for c, r in zip(e["calls"], e["results"])
                                     if c[0] in WRITES and isinstance(r, dict) and r.get("ok")]
                             e["notes"].append(rest)
                             e["msgs"] += [{"role": "assistant", "content": rest},

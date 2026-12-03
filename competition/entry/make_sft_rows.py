@@ -1,30 +1,36 @@
-"""Writes training rows for Halo SFT from episodes played by the scripted careful agent on desk2.
+"""Writes training rows for Halo SFT from episodes played by a desk's scripted careful agent.
 One row per episode: {"messages": [...], "tools": "<json>"} in the OpenAI tool-use shape, with the plain rules page
 as the system turn. Standard library only.
-Usage: python3 make_sft_rows.py --n 2000 --seed 100000 --out rows.jsonl"""
+Usage: python3 make_sft_rows.py --desk store --n 2000 --seed 100000 --out rows.jsonl"""
 import argparse
 import collections
 import copy
 import json
 
-from desk2 import grade, make_tasks, rules_text, tool_schemas
-from desk2_agent import solve
+import clinic
+import clinic_agent
+import desk2
+import desk2_agent
+
+DESKS = {"store": (desk2, desk2_agent), "clinic": (clinic, clinic_agent)}
 
 ap = argparse.ArgumentParser()
+ap.add_argument("--desk", default="store", choices=list(DESKS))
 ap.add_argument("--n", type=int, default=2000)
 ap.add_argument("--seed", type=int, default=100000, help="training seeds start at 100000; eval seeds are below 10000")
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
 assert a.seed >= 100000, "keep training seeds apart from eval seeds"
+desk, agent = DESKS[a.desk]
 
-tools = json.dumps(tool_schemas())
-stats, n_calls = collections.Counter(), 0
+tools = json.dumps(desk.tool_schemas())
+stats, n_calls, longest = collections.Counter(), 0, 0
 with open(a.out, "w") as f:
-    for t in make_tasks(a.n, a.seed, "train"):
+    for t in desk.make_tasks(a.n, a.seed, "train"):
         t = copy.deepcopy(t)
-        msgs, db, answer = solve(t)
-        assert grade(db, answer, t)["success"], t["user"]
-        row = [{"role": "system", "content": rules_text(t["card"], t["today"])}, {"role": "user", "content": t["user"]}]
+        msgs, db, answer = agent.solve(t)
+        assert desk.grade(db, answer, t)["success"], t["user"]
+        row = [{"role": "system", "content": desk.rules_text(t["card"], t["today"])}, {"role": "user", "content": t["user"]}]
         k = 0
         for m in msgs:
             if m["role"] == "assistant" and m.get("tool_calls"):
@@ -40,7 +46,10 @@ with open(a.out, "w") as f:
         stats[t["kind"]] += 1
         for it in t["intents"]:
             stats["request:" + (it["rule"] or "allowed")] += 1
-        stats["window:%d" % t["card"]["window"]] += 1
-        f.write(json.dumps({"messages": row, "tools": tools, "seed": a.seed, "id": t["id"], "kind": t["kind"],
+        for field, value in t["card"].items():
+            stats[f"{field}:{json.dumps(value)}"] += 1
+        longest = max(longest, len(tools) + sum(len(json.dumps(m)) for m in row))
+        f.write(json.dumps({"messages": row, "tools": tools, "desk": a.desk, "seed": a.seed, "id": t["id"], "kind": t["kind"],
                             "card": json.dumps(t["card"]), "today": t["today"]}) + "\n")
-print(json.dumps({"rows": a.n, "mean_tool_calls": round(n_calls / a.n, 2), "counts": dict(sorted(stats.items()))}))
+print(json.dumps({"desk": a.desk, "rows": a.n, "mean_tool_calls": round(n_calls / a.n, 2), "longest_row_chars": longest,
+                  "counts": dict(sorted(stats.items()))}))
