@@ -30,7 +30,7 @@ How to work
 - For a return, compare the order's payment_method_id with the refund method asked for, and check that against rule 5.
 - Make each change once.
 - The OUTCOME line lists only the orders the customer asked about, each once: done if you made the change, declined if you did not. End your final message with it even when you made no change or had to ask who the customer is."""
-TOOLS_ONLY = HOWTO.replace("- Keep calling tools until", "- Every reply you send must be exactly one tool call. Never write plain text. Use think to write your checks, and reply_to_customer once, at the end, for the final message.\n- Keep calling tools until")
+TOOLS_ONLY = HOWTO.replace("- Keep calling tools until", "- Every reply you send must be exactly one tool call. Never write plain text. Use think to write your checks, and reply_to_customer once, at the end, for the final message; that message ends with the OUTCOME line.\n- Keep calling tools until")
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
                                       "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}},
@@ -51,6 +51,8 @@ ap.add_argument("--task-seed", type=int, default=501)
 ap.add_argument("--seeds", default="0,1,2")
 ap.add_argument("--conditions", default="plain,guided_nudge")
 ap.add_argument("--batch", type=int, default=36)
+ap.add_argument("--batch-budget", type=float, default=3e8, help="a batch holds at most this many (sequences x tokens squared)")
+ap.add_argument("--mem-gb", type=float, default=40, help="hard cap on this process's GPU memory; 0 = no cap")
 ap.add_argument("--max-turns", type=int, default=24)
 ap.add_argument("--max-new-tokens", type=int, default=512)
 ap.add_argument("--temperature", type=float, default=0.7)
@@ -75,14 +77,31 @@ model = AutoModelForCausalLM.from_pretrained(a.model, revision=a.revision, dtype
 if a.adapter:
     from peft import PeftModel
     model = PeftModel.from_pretrained(model, a.adapter).merge_and_unload()
+if a.mem_gb:  # on a shared GPU this run must not grow past what it declared
+    torch.cuda.set_per_process_memory_fraction(min(1.0, a.mem_gb * 2 ** 30 / torch.cuda.get_device_properties(0).total_memory))
 model = model.cuda().eval()
+
+
+def generate(texts):
+    """Generate for a list of prompts. On out-of-memory the list is split in half and tried again."""
+    try:
+        enc = tok(texts, return_tensors="pt", padding=True).to("cuda")
+        with torch.no_grad():
+            out = model.generate(**enc, **gen, eos_token_id=end_id)
+        return [(seq[enc["input_ids"].shape[1]:], int(mask.sum())) for seq, mask in zip(out, enc["attention_mask"])]
+    except torch.OutOfMemoryError:
+        torch.cuda.empty_cache()
+        if len(texts) == 1:
+            raise
+        half = len(texts) // 2
+        return generate(texts[:half]) + generate(texts[half:])
 schemas = tool_schemas()
 gen = dict(do_sample=True, temperature=a.temperature, top_p=a.top_p, top_k=a.top_k, max_new_tokens=a.max_new_tokens,
            pad_token_id=tok.pad_token_id or tok.eos_token_id)
 if a.temperature == 0:
     gen = dict(do_sample=False, max_new_tokens=a.max_new_tokens, pad_token_id=gen["pad_token_id"])
 end_id = tok.convert_tokens_to_ids("<|im_end|>")
-print("generation settings", json.dumps(gen), "| set", a.set, "| tasks", len(tasks), flush=True)
+print("generation settings", json.dumps(gen), "| set", a.set, "| tasks", len(tasks), "| memory cap GB", a.mem_gb, flush=True)
 
 # A stop request (SIGTERM, or a file named STOP in --out) is honoured between batches, so the process leaves the GPU
 # through a normal exit. Never kill this process while it is generating: on a shared GPU that can fault other jobs.
@@ -102,25 +121,30 @@ for seed in [int(s) for s in a.seeds.split(",")]:
             live = [e for e in eps if e["answer"] is None]
             if not live:
                 break
-            live.sort(key=lambda e: len(e["msgs"]))
-            for b in range(0, len(live), a.batch):
+            for e in live:
+                e["text"] = tok.apply_chat_template(e["msgs"], tools=cond_tools, add_generation_prompt=True, tokenize=False) \
+                    + ("<tool_call>\n" if loop == "tools" else "")
+                e["len"] = len(tok(e["text"])["input_ids"])
+            live.sort(key=lambda e: e["len"])
+            chunks, cur = [], []
+            for e in live:  # sorted by length, so the last one is the longest of its chunk
+                if cur and (len(cur) >= a.batch or (len(cur) + 1) * e["len"] ** 2 > a.batch_budget):
+                    chunks.append(cur)
+                    cur = []
+                cur.append(e)
+            chunks.append(cur)
+            for b, chunk in enumerate(chunks):
                 if STOP["now"] or os.path.exists(os.path.join(a.out, "STOP")):
                     print("stop asked: leaving cleanly with", len(rows), "finished rows on disk", flush=True)
                     del model
                     torch.cuda.empty_cache()
                     sys.exit(0)
-                chunk = live[b:b + a.batch]
-                texts = [tok.apply_chat_template(e["msgs"], tools=cond_tools, add_generation_prompt=True, tokenize=False)
-                         + ("<tool_call>\n" if loop == "tools" else "") for e in chunk]
+                texts = [e["text"] for e in chunk]
                 if not rows and turn == 0 and b == 0:
                     print("---- first rendered prompt ----\n" + texts[0] + "\n----", flush=True)
-                enc = tok(texts, return_tensors="pt", padding=True).to("cuda")
-                with torch.no_grad():
-                    out = model.generate(**enc, **gen, eos_token_id=end_id)
-                for e, seq, mask in zip(chunk, out, enc["attention_mask"]):
-                    new = seq[enc["input_ids"].shape[1]:]
+                for e, (new, n_in) in zip(chunk, generate(texts)):
                     e["out_tokens"] += int((new != gen["pad_token_id"]).sum())
-                    e["in_tokens"] += int(mask.sum())
+                    e["in_tokens"] += n_in
                     e["turns"] += 1
                     text = tok.decode(new, skip_special_tokens=False).split("<|im_end|>")[0].replace("<|endoftext|>", "")
                     if loop == "tools":
@@ -170,6 +194,7 @@ for seed in [int(s) for s in a.seeds.split(",")]:
         with open(os.path.join(a.out, "episodes.jsonl"), "w") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
+        print("peak GPU memory GB", round(torch.cuda.max_memory_allocated() / 2 ** 30, 1), flush=True)
         print(cond, "seed", seed, "done", round(time.time() - t0), "s", "success so far",
               round(100 * statistics.mean(r["success"] for r in rows if r["cond"] == cond), 1), flush=True)
 
