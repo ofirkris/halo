@@ -6,7 +6,8 @@ import json
 
 from clinic import hours_until
 from clinic_agent import count_hours
-from factory import LETTERS, THEMES, an, condition_text, fmt_money, key, run_tool, slug, times
+from desk2_agent import count_days
+from factory import LETTERS, THEMES, an, condition_text, days_past, fmt_money, key, run_tool, slug, times
 
 RULE_NO = {"end": 2, "push": 3, "new": 4}
 field = lambda name: name.replace("_", " ")
@@ -16,8 +17,9 @@ cents = lambda text: int(round(float(text.replace("$", "").replace(",", "")) * 1
 def checklist(th, act, conds):
     """What the agent writes before a change: rule 1's ownership, then every sentence of that change's rule, copied
     from the page word for word."""
-    own = [f"Rule 1: (a) the {th.item} must be this {th.person}'s own."] if act != "new" else []
-    quotes = [f'({LETTERS[n]}) "{condition_text(th, act, c)}"' for n, c in enumerate(conds, len(own))]
+    own = ([f"Rule 1: (a) the {th.item} must be this {th.person}'s own."] if act != "new" else
+           [f"This asks for something new, not a change to an existing {th.item}, so nothing has to be this {th.person}'s own yet."])
+    quotes = [f'({LETTERS[n]}) "{condition_text(th, act, c)}"' for n, c in enumerate(conds, act != "new")]
     return " ".join(own + [f"Rule {RULE_NO[act]} says:"] + quotes)
 
 
@@ -74,6 +76,14 @@ def solve(task):
             return (f"The {th.person}'s {field(th.money_field)} is {owed}; the rule allows {fmt_money(c['limit'])} or less"
                     + ("" if ok else f"; {owed} is more than {fmt_money(c['limit'])}"), ok,
                     f"your {field(th.money_field)} is {owed}, above the {fmt_money(c['limit'])} the rules allow")
+        if k == "past":
+            when, d, s = rec[th.date_field], days_past(now, rec[th.date_field]), "s" if c["days"] > 1 else ""
+            if d <= 0:
+                return (f"Today is {now[:10]}; its {field(th.date_field)} is {when}, which is {'today' if d == 0 else 'still ahead'}, so it is not "
+                        f"in the past", True, "")
+            return (f"Today is {now[:10]}; its {field(th.date_field)} is {when}. {count_days(when[:10], now[:10])} ago. The rule allows up to "
+                    f"{c['days']} day{s} in the past; {d} is {'more than' if d > c['days'] else 'within'} {c['days']}", d <= c["days"],
+                    f"its {field(th.date_field)} was {d} days ago, and that is only possible up to {c['days']} day{s} after it")
         if k in ("money_unless", "count_unless"):
             if k == "money_unless":
                 owed = once("person", pid)[th.money_field]

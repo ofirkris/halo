@@ -95,6 +95,8 @@ POOLS = {"end": ["status", "ahead", "tier", "category"], "push": ["status", "ahe
 NEW_KINDS = {"end": ["history", "ahead_unless"], "push": ["history", "ahead_unless"]}
 # kinds only pages of the training themes show: a limit that one kind of person is exempt from
 EXEMPT_KINDS = {"push": ["money_unless", "count_unless"], "new": ["money_unless"]}
+PAST_DAYS = [1, 2, 3, 5]  # "past": a time limit that runs backwards, also only on pages of the training themes
+NEW_ASKS = ["I want the {name}.", "Could I get the {name}?", "Put me down for the {name}, please.", "I need the {name}: can you set that up?"]
 HOURS, COUNTS, LIMITS, HELD = [2, 6, 12, 24, 48, 72], [1, 2, 3], [0, 1000, 2500, 5000], [2, 3, 4]
 PUSH_HOURS = 48
 LETTERS = "abcdefgh"
@@ -177,6 +179,9 @@ def draw_card(rng, th, new_kinds=False, exempt=False):
             extra = rng.choice(EXEMPT_KINDS[act])
             kinds = [k for k in kinds[:2] if k not in (extra.split("_")[0], "tier", "tier_category")] + [extra]
             rng.shuffle(kinds)
+        if exempt and act != "new" and rng.random() < 0.35:
+            kinds = [k for k in kinds[:2] if k != "ahead"] + ["past"]
+            rng.shuffle(kinds)
         for kind in kinds:
             c = {"kind": kind, "wording": rng.randint(0, 1)}
             if kind == "status":
@@ -201,6 +206,8 @@ def draw_card(rng, th, new_kinds=False, exempt=False):
                 c["hours"], c["tier"] = rng.choice(HOURS), th.tiers[1]
             elif kind == "money_unless":
                 c["limit"], c["tier"] = rng.choice(LIMITS[1:]), th.tiers[1]
+            elif kind == "past":
+                c["days"] = rng.choice(PAST_DAYS)
             elif kind == "count_unless":
                 c["most"], c["tier"] = rng.choice(COUNTS), th.tiers[1]
             conds.append(c)
@@ -256,6 +263,10 @@ def condition_text(th, act, c):
     if k == "ahead_unless":
         return (f"Only if {th.date_verb} more than {c['hours']} hours from now; this limit does not apply to {an(th.person)} whose "
                 f"{f(th.tier_field)} is {c['tier']}.")
+    if k == "past":
+        return (f"Only while its {f(th.date_field)} is today, later, or at most {c['days']} day{'s' if c['days'] > 1 else ''} ago." if alt else
+                f"{an(th.item).capitalize()} whose {f(th.date_field)} is more than {c['days']} day{'s' if c['days'] > 1 else ''} in the past "
+                f"cannot be {past}.")
     if k == "money_unless":
         return (f"Declined when the {th.person}'s {f(th.money_field)} is above {fmt_money(c['limit'])}, unless the {th.person}'s "
                 f"{f(th.tier_field)} is {c['tier']}." if alt else
@@ -385,6 +396,11 @@ def key(it):
     return it["resource_id"] if it["type"] == "new" else it["item_id"]
 
 
+def days_past(now, when):
+    """Whole calendar days from the date of when to the date of now; negative when it is still ahead."""
+    return (datetime.date.fromisoformat(now[:10]) - datetime.date.fromisoformat(when[:10])).days
+
+
 def holds(db, th, pid):
     return sum(db["items"][i]["status"] in th.live for i in db["people"][pid][th.ids_field])
 
@@ -418,6 +434,8 @@ def passes(db, th, pid, it, c, now):
         return hours_until(now, rec[th.date_field]) > c["hours"] or person[th.tier_field] == c["tier"]
     if k == "money_unless":
         return person[th.money_field] <= c["limit"] or person[th.tier_field] == c["tier"]
+    if k == "past":
+        return days_past(now, rec[th.date_field]) <= c["days"]
     if k == "count_unless":
         return rec[th.count_field] < c["most"] or person[th.tier_field] == c["tier"]
     return holds(db, th, pid) < c["most"]
@@ -475,6 +493,11 @@ def arrange(db, th, pid, it, c, ok, rng, now):
         gap = c["hours"] + rng.choice([0.5, 1, 5, 30]) if far else c["hours"] - rng.choice([0, 0.5, 1, c["hours"] / 2])
         rec[th.date_field] = (t0 + datetime.timedelta(hours=gap)).strftime(FMT)
         person[th.tier_field] = rng.choice(th.tiers) if far else (c["tier"] if ok else th.tiers[0])
+    elif k == "past":
+        gap = rng.choice([-2, 0, c["days"] - 1, c["days"]]) if ok else c["days"] + rng.choice([1, 2, 10])
+        rec[th.date_field] = (t0 - datetime.timedelta(days=gap, hours=rng.choice([0, 3, -2]))).strftime(FMT)
+        if days_past(now, rec[th.date_field]) != gap:  # the hours pushed it over midnight
+            rec[th.date_field] = (t0 - datetime.timedelta(days=gap)).strftime(FMT)
     elif k in ("money_unless", "count_unless"):
         within = ok and rng.random() < 0.5  # an allowed request is inside the limit half the time and exempt from it otherwise
         if k == "money_unless":
@@ -499,6 +522,8 @@ def _atom(th, db, person, card, now, rng, used, act, breaks=None, by_id=None):
         it = dict(type="new", person_id=pid, resource_id=res[th.rid])
         text = rng.choice([f"Please {th.verb['new']} the {res['name']} for me.", f"I'd like to {th.verb['new']} the {res['name']}.",
                            f"Can you {th.verb['new']} the {res['name']} for me?"])
+        if th.key not in HELD_OUT_THEMES and rng.random() < 0.5:  # more ways of asking, on the training themes only
+            text = rng.choice(NEW_ASKS).format(name=res["name"])
     else:
         rec = db["items"][rng.choice([i for i in person[th.ids_field] if i not in used])]
         used.add(rec[th.iid])
@@ -644,7 +669,7 @@ if __name__ == "__main__":
     print(f"{len(tasks)} tasks over {len({t['split'] for t in tasks})} themes, {bad} problems; pass counts {dict(n)}")
     print("requests by rule", dict(rules), "| conditions per rule asked about", dict(sorted(sizes.items())))
     assert not any(c["kind"] in ("history", "ahead_unless") for t in tasks[:3840] for cs in t["card"]["rules"].values() for c in cs)
-    assert not any(c["kind"] in ("money_unless", "count_unless") for t in tasks[2880:] for cs in t["card"]["rules"].values() for c in cs)
+    assert not any(c["kind"] in ("money_unless", "count_unless", "past") for t in tasks[2880:] for cs in t["card"]["rules"].values() for c in cs)
     for t in tasks[:2] + tasks[2880:2881] + tasks[3840:3844]:
         print("\n" + rules_text(t["card"], t["today"]).split("Rules\n")[1].split("\n5. ")[0])
         print(t["kind"], "|", t["user"], "|", [(i["allowed"], i["rule"]) for i in t["intents"]])
