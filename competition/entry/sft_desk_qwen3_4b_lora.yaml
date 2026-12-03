@@ -8,7 +8,7 @@ model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
 
 # --- Dataset: one row per episode, OpenAI tool-use shape, tool schemas in the "tools" column ---
 dataset:
-- /data/sft_rows_v1.jsonl
+- /data/sft_rows_v2.jsonl
 conversation_field: messages
 tools_field: tools
 assistant_message_template: "<|im_start|>assistant\n"
@@ -45,7 +45,7 @@ max_length: 8192
 packing: false
 
 # --- Output ---
-output_dir: /out/sft_v1
+output_dir: /out/sft_v2
 eval_strategy: steps
 eval_steps: 100
 save_strategy: epoch
