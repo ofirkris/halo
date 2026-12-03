@@ -51,7 +51,9 @@ def factory_reads(task, it):
         k = c["kind"]
         if k in ("queue", "category", "free"):
             need.append(res)
-        elif k in ("money", "tier"):
+        elif k in ("money", "tier", "money_unless"):
+            need.append(person)
+        elif k == "count_unless" and db["items"][it["item_id"]][th.count_field] >= c["most"]:
             need.append(person)
         elif k == "tier_category":
             need.append(res)

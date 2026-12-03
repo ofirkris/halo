@@ -74,6 +74,20 @@ def solve(task):
             return (f"The {th.person}'s {field(th.money_field)} is {owed}; the rule allows {fmt_money(c['limit'])} or less"
                     + ("" if ok else f"; {owed} is more than {fmt_money(c['limit'])}"), ok,
                     f"your {field(th.money_field)} is {owed}, above the {fmt_money(c['limit'])} the rules allow")
+        if k in ("money_unless", "count_unless"):
+            if k == "money_unless":
+                owed = once("person", pid)[th.money_field]
+                line, inside = f"The {th.person}'s {field(th.money_field)} is {owed}; the rule allows {fmt_money(c['limit'])} or less", cents(owed) <= c["limit"]
+                why = f"your {field(th.money_field)} is {owed}, above the {fmt_money(c['limit'])} the rules allow"
+            else:
+                n = rec[th.count_field]
+                line, inside = f"Its {field(th.count_field)} is {n}; the rule allows {c['most']} in all", n < c["most"]
+                why = f"it was already {th.past[act]} {times(n)}, the most allowed"
+            if inside:
+                return line + ", so it is inside the limit", True, ""
+            tier = once("person", pid)[th.tier_field]
+            return (f"{line}, so it is {'over' if k == 'money_unless' else 'at'} the limit. The limit does not apply when the {th.person}'s {field(th.tier_field)} is {c['tier']}; "
+                    f"it is {tier}", tier == c["tier"], why)
         if k == "tier":
             tier = once("person", pid)[th.tier_field]
             return (f"The {th.person}'s {field(th.tier_field)} is {tier}; the rule needs {c['tier']}", tier == c["tier"],
