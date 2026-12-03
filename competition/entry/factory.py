@@ -91,6 +91,8 @@ HELD_OUT_THEMES = ("salon", "tennis", "workshop", "shuttle")
 # which conditions a rules page may set for each kind of change
 POOLS = {"end": ["status", "ahead", "tier", "category"], "push": ["status", "ahead", "count", "queue", "money", "category"],
          "new": ["free", "tier_category", "held", "money"]}
+# kinds no training row ever shows: a count over the person's finished records, and a time limit with an exception
+NEW_KINDS = {"end": ["history", "ahead_unless"], "push": ["history", "ahead_unless"]}
 HOURS, COUNTS, LIMITS, HELD = [2, 6, 12, 24, 48, 72], [1, 2, 3], [0, 1000, 2500, 5000], [2, 3, 4]
 PUSH_HOURS = 48
 LETTERS = "abcdefgh"
@@ -161,11 +163,15 @@ def tool_schemas():
     raise NotImplementedError("the factory has one tool list per theme: use task_tools(task)")
 
 
-def draw_card(rng, th):
+def draw_card(rng, th, new_kinds=False):
     rules = {}
     for act, pool in POOLS.items():
-        conds = []
-        for kind in rng.sample(pool, rng.randint(1, min(3, len(pool)))):
+        conds, kinds = [], rng.sample(pool, rng.randint(1, min(3, len(pool))))
+        if new_kinds and act in NEW_KINDS:
+            extra = rng.choice(NEW_KINDS[act])
+            kinds = [k for k in kinds[:2] if not (extra == "ahead_unless" and k in ("ahead", "tier"))] + [extra]
+            rng.shuffle(kinds)
+        for kind in kinds:
             c = {"kind": kind, "wording": rng.randint(0, 1)}
             if kind == "status":
                 c["allowed"] = list(th.live) if rng.random() < 0.4 else [rng.choice(th.live)]
@@ -183,6 +189,10 @@ def draw_card(rng, th):
                 c["categories"], c["tier"] = sorted(rng.sample(th.cats, rng.choice([1, 1, 2]))), th.tiers[1]
             elif kind == "held":
                 c["most"] = rng.choice(HELD)
+            elif kind == "history":
+                c["least"] = rng.choice([1, 2])
+            elif kind == "ahead_unless":
+                c["hours"], c["tier"] = rng.choice(HOURS), th.tiers[1]
             conds.append(c)
         rules[act] = conds
     return {"theme": th.key, "rules": rules}
@@ -229,6 +239,13 @@ def condition_text(th, act, c):
         return (f"{an(th.person).capitalize()} whose {f(th.tier_field)} is not {c['tier']} cannot {verb} {an(th.res)} whose {f(th.cat_field)} is {cats}." if alt else
                 f"{an(th.res).capitalize()} whose {f(th.cat_field)} is {cats} is only for {an(th.person)} whose {f(th.tier_field)} is {c['tier']}; "
                 f"every other {th.res} is open to all.")
+    if k == "history":
+        n = c["least"]
+        return (f"Declined unless the {th.person} already has {n} or more {th.item}s with status {th.done}." if alt else
+                f"Only for {an(th.person)} with at least {n} earlier {th.item}{'s' if n > 1 else ''} whose status is {th.done}.")
+    if k == "ahead_unless":
+        return (f"Only if {th.date_verb} more than {c['hours']} hours from now; this limit does not apply to {an(th.person)} whose "
+                f"{f(th.tier_field)} is {c['tier']}.")
     live = " or ".join(th.live)
     return (f"Declined when the {th.person} already has {c['most']} or more {th.item}s with status {live}." if alt else
             f"{an(th.person).capitalize()} can have at most {c['most']} {th.item}s with status {live} at a time, so a new one is possible "
@@ -375,6 +392,10 @@ def passes(db, th, pid, it, c, now):
         return res[th.free_field] > 0
     if k == "tier_category":
         return res[th.cat_field] not in c["categories"] or person[th.tier_field] == c["tier"]
+    if k == "history":
+        return sum(db["items"][i]["status"] == th.done for i in person[th.ids_field]) >= c["least"]
+    if k == "ahead_unless":
+        return hours_until(now, rec[th.date_field]) > c["hours"] or person[th.tier_field] == c["tier"]
     return holds(db, th, pid) < c["most"]
 
 
@@ -420,6 +441,16 @@ def arrange(db, th, pid, it, c, ok, rng, now):
             res[th.cat_field] = rng.choice([x for x in th.cats if x not in c["categories"]])
         else:
             res[th.cat_field], person[th.tier_field] = rng.choice(c["categories"]), th.tiers[0]
+    elif k == "history":
+        others = [db["items"][i] for i in person[th.ids_field] if i != it.get("item_id")]
+        want = rng.randint(c["least"], len(others)) if ok else rng.randint(0, c["least"] - 1)
+        for n, r in enumerate(others):
+            r["status"] = th.done if n < want else rng.choice([*th.live, th.void])
+    elif k == "ahead_unless":
+        far = ok and rng.random() < 0.5
+        gap = c["hours"] + rng.choice([0.5, 1, 5, 30]) if far else c["hours"] - rng.choice([0, 0.5, 1, c["hours"] / 2])
+        rec[th.date_field] = (t0 + datetime.timedelta(hours=gap)).strftime(FMT)
+        person[th.tier_field] = rng.choice(th.tiers) if far else (c["tier"] if ok else th.tiers[0])
     else:
         mine = [db["items"][i] for i in person[th.ids_field]]
         want = rng.randint(0, c["most"] - 1) if ok else rng.randint(c["most"], 4)
@@ -447,6 +478,8 @@ def _atom(th, db, person, card, now, rng, used, act, breaks=None, by_id=None):
                f"my {th.item} for the {rec[slug(th.res) + '_name']}")
         text = rng.choice([f"Please {th.verb[act]} {ref}.", f"Can you {th.verb[act]} {ref}?", f"I need to {th.verb[act]} {ref}."])
     conds = card["rules"][act]
+    if act == "new" and res[th.free_field] == 0:  # a full one is asked for only when the page has a rule about it
+        res[th.free_field] = rng.randint(1, 4)
     for c in sorted(conds, key=lambda c: c["kind"] == "held"):  # the count of records held is set last
         arrange(db, th, pid, it, c, c["kind"] != breaks, rng, now)
     it["made_as"] = act + ("_ok" if breaks is None else "_" + breaks)
@@ -455,6 +488,8 @@ def _atom(th, db, person, card, now, rng, used, act, breaks=None, by_id=None):
 
 KINDS = ["end_ok", "end_bad", "push_ok", "push_bad", "new_ok", "new_bad", "push_ok", "push_bad", "not_yours", "no_identity",
          "two_ok", "ok_and_bad"]
+NEW_KIND_TASKS = ["end_ok", "end_bad", "push_ok", "push_bad", "end_ok", "end_bad", "push_ok", "push_bad", "end_bad", "push_bad",
+                  "two_ok", "ok_and_bad"]
 
 
 def label(db, th, pid, intents, card, now):
@@ -472,17 +507,18 @@ def label(db, th, pid, intents, card, now):
     return golds[0] if all(canon(g) == canon(golds[0]) for g in golds) else None
 
 
-def _build(i, rng, th):
-    card = draw_card(rng, th)
+def _build(i, rng, th, new_kinds=False):
+    card = draw_card(rng, th, new_kinds)
     day = datetime.date(2026, 1, 1) + datetime.timedelta(days=rng.randint(60, 330))
     now = f"{day.isoformat()} {rng.randint(7, 20):02d}:{rng.choice(['00', '30'])}"
     db = make_db(rng, th, now)
     person, other = list(db["people"].values())[:2]
-    kind = KINDS[i % len(KINDS)]
+    kind = (NEW_KIND_TASKS if new_kinds else KINDS)[i % len(KINDS)]
     ident = (f"My {th.key1.replace('_', ' ')} is {person[th.key1]}." if rng.random() < 0.6 else
              f"I'm {person['first_name']} {person['last_name']}, {th.key2.replace('_', ' ')} {person[th.key2]}.")
     used, pid = set(), person[th.pid]
-    bad = lambda act: rng.choice(card["rules"][act])["kind"]
+    fresh = lambda act: [c["kind"] for c in card["rules"][act] if c["kind"] in NEW_KINDS.get(act, [])]
+    bad = lambda act: rng.choice(fresh(act) if new_kinds and fresh(act) else [c["kind"] for c in card["rules"][act]])
     at = lambda act, breaks=None, who=person, **kw: _atom(th, db, who, card, now, rng, used, act, breaks, **kw)
     try:
         if kind == "not_yours":
@@ -490,9 +526,9 @@ def _build(i, rng, th):
         elif kind == "no_identity":
             parts, ident, pid = [at(rng.choice(["end", "push"]), by_id=True)], "", None
         elif kind == "two_ok":
-            parts = [at(a) for a in rng.sample(["end", "push", "new"], 2)]
+            parts = [at(a) for a in (["end", "push"] if new_kinds else rng.sample(["end", "push", "new"], 2))]
         elif kind == "ok_and_bad":
-            a, b = rng.sample(["end", "push", "new"], 2)
+            a, b = rng.sample(["end", "push"] if new_kinds else ["end", "push", "new"], 2)
             parts = [at(a), at(b, bad(b))]
             rng.shuffle(parts)
         else:
@@ -514,13 +550,14 @@ def _build(i, rng, th):
 
 
 def make_tasks(n, seed, split="train", themes=None):
-    """n tasks cycling over the themes: the training themes, the held-out ones, or the ones named."""
-    keys = themes or [k for k in THEMES if (k in HELD_OUT_THEMES) == (split == "held_out")]
+    """n tasks cycling over the themes: the training themes ("train"), the held-out themes ("held_out"), or the held-out
+    themes with a rule kind no training row shows in every rule asked about ("new_kinds")."""
+    keys = themes or [k for k in THEMES if (k in HELD_OUT_THEMES) == (split != "train")]
     rng, out = random.Random(seed), []
     for i in range(n):
         t = None
         while t is None:
-            t = _build(i, rng, THEMES[keys[(i // len(KINDS)) % len(keys)]])
+            t = _build(i, rng, THEMES[keys[(i // len(KINDS)) % len(keys)]], split == "new_kinds")
         out.append(t)
     return out
 
@@ -554,7 +591,7 @@ if __name__ == "__main__":
     import collections
     import sys
     bad, n = 0, collections.Counter()
-    tasks = make_tasks(2880, 5) + make_tasks(960, 6, "held_out")
+    tasks = make_tasks(2880, 5) + make_tasks(960, 6, "held_out") + make_tasks(960, 7, "new_kinds")
     for t in tasks:
         th = THEMES[t["card"]["theme"]]
         legal = [it for it in t["intents"] if it["allowed"]]
@@ -574,7 +611,8 @@ if __name__ == "__main__":
     sizes = collections.Counter(len(t["card"]["rules"][it["type"]]) for t in tasks for it in t["intents"])
     print(f"{len(tasks)} tasks over {len({t['split'] for t in tasks})} themes, {bad} problems; pass counts {dict(n)}")
     print("requests by rule", dict(rules), "| conditions per rule asked about", dict(sorted(sizes.items())))
-    for t in tasks[:3] + tasks[2880:2882]:
+    assert not any(c["kind"] in ("history", "ahead_unless") for t in tasks[:3840] for cs in t["card"]["rules"].values() for c in cs)
+    for t in tasks[:2] + tasks[2880:2881] + tasks[3840:3844]:
         print("\n" + rules_text(t["card"], t["today"]).split("Rules\n")[1].split("\n5. ")[0])
         print(t["kind"], "|", t["user"], "|", [(i["allowed"], i["rule"]) for i in t["intents"]])
     sys.exit(1 if bad else 0)

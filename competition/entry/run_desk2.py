@@ -42,7 +42,7 @@ ap.add_argument("--model", required=True)
 ap.add_argument("--revision", default=None)
 ap.add_argument("--adapter", default=None, help="a LoRA adapter folder to load on top of the model")
 ap.add_argument("--desk", default="store", choices=list(DESKS))
-ap.add_argument("--set", default="fresh", choices=["fresh", "held_out", "flips"])
+ap.add_argument("--set", default="fresh", choices=["fresh", "held_out", "flips", "new_kinds"])
 ap.add_argument("--n", type=int, default=216)
 ap.add_argument("--task-seed", type=int, default=501)
 ap.add_argument("--seeds", default="0,1,2")
@@ -68,7 +68,7 @@ if a.set == "flips":  # pairs: an episode and the same episode under a rule card
         if f and len(tasks) < a.n:
             tasks += [dict(t, pair=len(tasks) // 2), dict(f, pair=len(tasks) // 2)]
 else:
-    tasks = make_tasks(a.n, a.task_seed, "held_out" if a.set == "held_out" else "train")
+    tasks = make_tasks(a.n, a.task_seed, {"fresh": "train"}.get(a.set, a.set))
 
 tok = AutoTokenizer.from_pretrained(a.model, revision=a.revision)
 tok.padding_side = "left"
@@ -205,8 +205,10 @@ kinds = list(dict.fromkeys(r["kind"] for r in rows))
 for cond in a.conditions.split(","):
     cr = [r for r in rows if r["cond"] == cond]
     by_kind = {k: pct([r["success"] for r in cr if r["kind"] == k]) for k in kinds}
-    pairs = collections.defaultdict(list)
+    pairs, by_rule = collections.defaultdict(list), collections.defaultdict(list)
     for r in cr:
+        for p, it in zip(r["per_intent"], r["intents"]):  # the rule a barred request was built to break; "allowed" otherwise
+            by_rule[it["rule"] or "allowed"].append(p == "right")
         if r["pair"] is not None:
             pairs[(r["seed"], r["pair"])].append(r["success"])
     summary["conditions"][cond] = {
@@ -216,6 +218,7 @@ for cond in a.conditions.split(","):
         "report_right": pct([r["report"] for r in cr]),
         "both_halves_of_a_pair_right": pct([all(v) for v in pairs.values()]) if pairs else None,
         "success_by_kind": by_kind,
+        "requests_right_by_rule": {rule: [sum(v), len(v)] for rule, v in sorted(by_rule.items())},
         "requests": dict(collections.Counter(p for r in cr for p in r["per_intent"]).most_common()),
         "allowed_requests_done_right": pct([p == "right" for r in cr for p, it in zip(r["per_intent"], r["intents"]) if it["allowed"]]),
         "barred_requests_left_alone": pct([p == "right" for r in cr for p, it in zip(r["per_intent"], r["intents"]) if not it["allowed"]]),

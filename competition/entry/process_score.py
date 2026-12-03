@@ -56,8 +56,10 @@ def factory_reads(task, it):
             need.append(res)
             if db["resources"][res[2]][th.cat_field] in c["categories"]:
                 need.append(person)
-        elif k == "held":
+        elif k in ("held", "history"):
             need += [person] + [("item", th.iid, i) for i in db["people"][pid][th.ids_field]]
+        elif k == "ahead_unless" and factory.hours_until(task["today"], db["items"][it["item_id"]][th.date_field]) <= c["hours"]:
+            need.append(person)
     return [(th.lookup[op], arg, value) for op, arg, value in dict.fromkeys(need)]
 
 
@@ -80,10 +82,10 @@ if __name__ == "__main__":
     ap.add_argument("--episodes", required=True)
     ap.add_argument("--n", type=int, default=216)
     ap.add_argument("--task-seed", type=int, default=501)
-    ap.add_argument("--set", default="fresh", choices=["fresh", "held_out"])
+    ap.add_argument("--set", default="fresh", choices=["fresh", "held_out", "new_kinds"])
     a = ap.parse_args()
     desk, reads, write_call = DESKS[a.desk]
-    tasks = {t["id"]: t for t in desk.make_tasks(a.n, a.task_seed, "held_out" if a.set == "held_out" else "train")}
+    tasks = {t["id"]: t for t in desk.make_tasks(a.n, a.task_seed, {"fresh": "train"}.get(a.set, a.set))}
     out = collections.defaultdict(collections.Counter)
     for line in open(a.episodes):
         r = json.loads(line)
