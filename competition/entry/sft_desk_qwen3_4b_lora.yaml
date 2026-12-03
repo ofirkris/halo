@@ -1,0 +1,61 @@
+# SFT: Qwen3-4B LoRA on help-desk episodes written by the scripted careful agent (make_sft_rows.py).
+# Launch from the repository root inside the stock Halo image:
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py competition/entry/sft_desk_qwen3_4b_lora.yaml
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
+
+# --- Dataset: one row per episode, OpenAI tool-use shape, tool schemas in the "tools" column ---
+dataset:
+- /data/sft_rows_2k.jsonl
+conversation_field: messages
+tools_field: tools
+assistant_message_template: "<|im_start|>assistant\n"
+train_on_completions_only: true
+test_size: 0.02
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+seed: 42
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+num_train_epochs: 2.0
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+
+# --- Sequence length: the longest episode is under 6k tokens; rows over max_length are dropped, so keep it above ---
+max_length: 8192
+packing: false
+
+# --- Output ---
+output_dir: /out/sft_v0
+eval_strategy: steps
+eval_steps: 100
+save_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
