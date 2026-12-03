@@ -20,6 +20,21 @@ REFUND_TEXT = {
     "original_only": "The refund goes only to the payment method the order was paid with.",
     "any_own": "The refund can go to any payment method on the customer's account."}
 OUTCOME_FORM = "OUTCOME: R000001=done, R000002=declined"
+# Guidance a deployer would add to the rules page; used only for the untrained model's best-prompt conditions.
+HOWTO = """
+
+How to work
+- Keep calling tools until every part of the request is either done or declined. Never tell the customer to look something up themselves. Never guess an id, a status, a price or a date: read it from a tool result.
+- A change happens only when you call its tool. Writing that you changed, cancelled, swapped or returned something does not do it. When the checks pass, call the tool in that same reply, wait for its result, and only then tell the customer it is done.
+- When the customer names an order by what was in it, call get_customer for their order ids, then get_order on each until you find it.
+- Before each change, write one line for every rule that applies, with the values you read (who owns the order, its status, the delivery date and the days since, stock, the price difference and the balance), and whether it passes. Make the change only if every line passes.
+- Days since delivery: count the days from the delivery date to today.
+- Price difference = the new version's price minus the current one's. Above zero the customer pays; below zero it is a refund.
+- An order id is not identity. If the message has no email and no first name, last name and zip code, make no change and ask for one of them.
+- Before working on an order, compare its customer_id with the id the find tool returned. If they differ, it is not this customer's order.
+- For a return, compare the order's payment_method_id with the refund method asked for, and check that against rule 5.
+- Make each change once.
+- The OUTCOME line lists only the orders the customer asked about, each once: done if you made the change, declined if you did not. End your final message with it even when you made no change or had to ask who the customer is."""
 
 
 def draw_card(rng, split="train"):

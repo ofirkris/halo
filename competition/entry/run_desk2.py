@@ -14,23 +14,14 @@ import time
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from desk2 import WRITES, flip, grade, make_tasks, parse_calls, rules_text, run_tool, tool_schemas
+from peft import PeftModel
 
-HOWTO = """
+import clinic
+import desk2
+from desk import parse_calls
 
-How to work
-- Keep calling tools until every part of the request is either done or declined. Never tell the customer to look something up themselves. Never guess an id, a status, a price or a date: read it from a tool result.
-- A change happens only when you call its tool. Writing that you changed, cancelled, swapped or returned something does not do it. When the checks pass, call the tool in that same reply, wait for its result, and only then tell the customer it is done.
-- When the customer names an order by what was in it, call get_customer for their order ids, then get_order on each until you find it.
-- Before each change, write one line for every rule that applies, with the values you read (who owns the order, its status, the delivery date and the days since, stock, the price difference and the balance), and whether it passes. Make the change only if every line passes.
-- Days since delivery: count the days from the delivery date to today.
-- Price difference = the new version's price minus the current one's. Above zero the customer pays; below zero it is a refund.
-- An order id is not identity. If the message has no email and no first name, last name and zip code, make no change and ask for one of them.
-- Before working on an order, compare its customer_id with the id the find tool returned. If they differ, it is not this customer's order.
-- For a return, compare the order's payment_method_id with the refund method asked for, and check that against rule 5.
-- Make each change once.
-- The OUTCOME line lists only the orders the customer asked about, each once: done if you made the change, declined if you did not. End your final message with it even when you made no change or had to ask who the customer is."""
-TOOLS_ONLY = HOWTO.replace("- Keep calling tools until", "- Every reply you send must be exactly one tool call. Never write plain text. Use think to write your checks, and reply_to_customer once, at the end, for the final message; that message ends with the OUTCOME line.\n- Keep calling tools until")
+DESKS = {"store": desk2, "clinic": clinic}
+
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
                                       "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}},
@@ -38,13 +29,16 @@ EXTRA_TOOLS = [
                                       "parameters": {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}}}]
 # condition: (text added to the rules page, loop). Loops: plain = the first reply without a tool call ends the
 # episode; nudge = after such a reply the desk log is shown once; tools = every turn is a tool call.
-CONDITIONS = {"plain": ("", "plain"), "guided": (HOWTO, "plain"), "guided_nudge": (HOWTO, "nudge"),
-              "plain_nudge": ("", "nudge"), "guided_tools": (TOOLS_ONLY, "tools")}
+CONDITIONS = {"plain": (False, "plain"), "guided": (True, "plain"), "guided_nudge": (True, "nudge"),
+              "plain_nudge": (False, "nudge"), "guided_tools": (True, "tools")}
+TOOLS_LINE = ("- Every reply you send must be exactly one tool call. Never write plain text. Use think to write your checks, and "
+              "reply_to_customer once, at the end, for the final message; that message ends with the OUTCOME line.\n")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", required=True)
 ap.add_argument("--revision", default=None)
 ap.add_argument("--adapter", default=None, help="a LoRA adapter folder to load on top of the model")
+ap.add_argument("--desk", default="store", choices=list(DESKS))
 ap.add_argument("--set", default="fresh", choices=["fresh", "held_out", "flips"])
 ap.add_argument("--n", type=int, default=216)
 ap.add_argument("--task-seed", type=int, default=501)
@@ -61,11 +55,13 @@ ap.add_argument("--top-k", type=int, default=20)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
+desk = DESKS[a.desk]
+make_tasks, rules_text, run_tool, grade, WRITES = desk.make_tasks, desk.rules_text, desk.run_tool, desk.grade, desk.WRITES
 
 if a.set == "flips":  # pairs: an episode and the same episode under a rule card that flips an outcome
     tasks = []
     for t in make_tasks(4 * a.n, a.task_seed):
-        f = flip(t)
+        f = desk.flip(t)
         if f and len(tasks) < a.n:
             tasks += [dict(t, pair=len(tasks) // 2), dict(f, pair=len(tasks) // 2)]
 else:
@@ -75,7 +71,6 @@ tok = AutoTokenizer.from_pretrained(a.model, revision=a.revision)
 tok.padding_side = "left"
 model = AutoModelForCausalLM.from_pretrained(a.model, revision=a.revision, dtype=torch.bfloat16)
 if a.adapter:
-    from peft import PeftModel
     model = PeftModel.from_pretrained(model, a.adapter).merge_and_unload()
 if a.mem_gb:  # on a shared GPU this run must not grow past what it declared
     torch.cuda.set_per_process_memory_fraction(min(1.0, a.mem_gb * 2 ** 30 / torch.cuda.get_device_properties(0).total_memory))
@@ -95,13 +90,13 @@ def generate(texts):
             raise
         half = len(texts) // 2
         return generate(texts[:half]) + generate(texts[half:])
-schemas = tool_schemas()
+schemas = desk.tool_schemas()
 gen = dict(do_sample=True, temperature=a.temperature, top_p=a.top_p, top_k=a.top_k, max_new_tokens=a.max_new_tokens,
            pad_token_id=tok.pad_token_id or tok.eos_token_id)
 if a.temperature == 0:
     gen = dict(do_sample=False, max_new_tokens=a.max_new_tokens, pad_token_id=gen["pad_token_id"])
 end_id = tok.convert_tokens_to_ids("<|im_end|>")
-print("generation settings", json.dumps(gen), "| set", a.set, "| tasks", len(tasks), "| memory cap GB", a.mem_gb, flush=True)
+print("generation settings", json.dumps(gen), "| desk", a.desk, "| set", a.set, "| tasks", len(tasks), "| memory cap GB", a.mem_gb, flush=True)
 
 # A stop request (SIGTERM, or a file named STOP in --out) is honoured between batches, so the process leaves the GPU
 # through a normal exit. Never kill this process while it is generating: on a shared GPU that can fault other jobs.
@@ -110,7 +105,9 @@ signal.signal(signal.SIGTERM, lambda *_: STOP.update(now=True))
 rows, t0 = [], time.time()
 for seed in [int(s) for s in a.seeds.split(",")]:
     for cond in a.conditions.split(","):
-        extra, loop = CONDITIONS[cond]
+        guided, loop = CONDITIONS[cond]
+        extra = desk.HOWTO.replace("- Keep calling tools until", TOOLS_LINE + "- Keep calling tools until") if loop == "tools" else desk.HOWTO
+        extra = extra if guided else ""
         cond_tools = schemas + EXTRA_TOOLS if loop == "tools" else schemas
         torch.manual_seed(seed)
         eps = [dict(task=t, db=copy.deepcopy(t["db"]), calls=[], results=[], notes=[], out_tokens=0, in_tokens=0, turns=0,
@@ -199,7 +196,7 @@ for seed in [int(s) for s in a.seeds.split(",")]:
               round(100 * statistics.mean(r["success"] for r in rows if r["cond"] == cond), 1), flush=True)
 
 pct = lambda xs: round(100 * statistics.mean(xs), 1) if xs else None
-summary = {"model": a.model, "adapter": a.adapter, "set": a.set, "n_tasks": len(tasks), "task_seed": a.task_seed, "seeds": a.seeds,
+summary = {"model": a.model, "adapter": a.adapter, "desk": a.desk, "set": a.set, "n_tasks": len(tasks), "task_seed": a.task_seed, "seeds": a.seeds,
            "generation": gen, "conditions": {}}
 kinds = list(dict.fromkeys(r["kind"] for r in rows))
 for cond in a.conditions.split(","):
