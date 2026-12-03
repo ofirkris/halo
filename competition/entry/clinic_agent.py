@@ -6,7 +6,22 @@ import datetime
 import json
 
 from clinic import FMT, hours_until, key, run_tool
-from desk2_agent import count_days
+from desk2_agent import checklist, count_days
+
+OWN = "the appointment is this patient's own (rule 1)"
+PLAN = {"cancel": "cancel an appointment", "move": "move an appointment", "book": "book a new appointment"}
+
+
+def conditions(kind, card):
+    """What the rules page asks for this kind of change, in the page's own words."""
+    if kind == "book":
+        return [f"if the specialty is {' or '.join(card['referral_for'])}, a referral for it is on the patient's record (rule 4)"]
+    rule = 2 if kind == "cancel" else 3
+    out = [OWN, f"its status is booked (rule {rule})", f"it starts more than {card['hours']} hours from now (rule {rule})"]
+    if kind == "move":
+        out += [f"it was moved fewer than {card['max_moves']} time{'s' if card['max_moves'] > 1 else ''} already (rule 3)",
+                "the new slot is " + ("with the same doctor" if card["move_to"] == "same_doctor" else "with a doctor of the same specialty") + " (rule 3)"]
+    return out
 
 
 def count_hours(now, start):
@@ -78,10 +93,11 @@ def solve(task):
                                                   "date_of_birth": p["date_of_birth"]})
     pid = found["patient_id"]
     for it in task["intents"]:
+        note.append(checklist(PLAN[it["type"]], conditions(it["type"], card)))
         if it["type"] == "book":
             doc, sl = slot_of(it, None)
             what = f"book the {sl['starts_at']} slot with {doc['name']}"
-            head = f"Slot {sl['slot_id']} is with {doc['name']}, {doc['specialty']}. Rule 4 asks a referral for {' or '.join(card['referral_for'])}"
+            head = f"(a) Slot {sl['slot_id']} is with {doc['name']}, {doc['specialty']}. Rule 4 asks a referral for {' or '.join(card['referral_for'])}"
             if doc["specialty"] in card["referral_for"]:
                 refs = once("get_patient", {"patient_id": pid})["referrals"]
                 head += f"; the record has referrals for {' and '.join(refs)}"
@@ -110,15 +126,15 @@ def solve(task):
                     ap = got
                     break
         if ap["patient_id"] != pid:
-            decline(f"Appointment {aid} belongs to patient {ap['patient_id']}; the patient I found is {pid}",
+            decline(f"(a) Appointment {aid} belongs to patient {ap['patient_id']}; the patient I found is {pid}",
                     f"I can't {what}: it is not your appointment, and I can only work on your own.")
             continue
-        head = f"Appointment {aid} belongs to {pid}, this patient: passes. Its status is {ap['status']}; the rule allows booked"
+        head = f"(a) Appointment {aid} belongs to {pid}, this patient: passes. (b) Its status is {ap['status']}; the rule allows booked"
         if ap["status"] != "booked":
             decline(head, f"I can't {what}: its status is {ap['status']}, and only a booked appointment can be changed.")
             continue
         hours = hours_until(now, ap["starts_at"])
-        head += (f": passes. Now is {now}, it starts {ap['starts_at']}. {count_hours(now, ap['starts_at'])}. "
+        head += (f": passes. (c) Now is {now}, it starts {ap['starts_at']}. {count_hours(now, ap['starts_at'])}. "
                  f"The rule needs more than {card['hours']} hours")
         if hours <= card["hours"]:
             decline(head + f"; {hours:g} is not more than {card['hours']}",
@@ -126,12 +142,12 @@ def solve(task):
             continue
         head += f"; {hours:g} is more than {card['hours']}: passes."
         if it["type"] == "cancel":
-            note.append(head + " Allowed.")
+            note.append(head + " All 3 pass. Allowed.")
             call("cancel_appointment", {"appointment_id": aid})
             said.append(f"I cancelled appointment {aid}.")
             it["_done"] = True
             continue
-        head += f" It was moved {ap['times_moved']} time{'s' if ap['times_moved'] != 1 else ''}; rule 3 allows {card['max_moves']} in all"
+        head += f" (d) It was moved {ap['times_moved']} time{'s' if ap['times_moved'] != 1 else ''}; rule 3 allows {card['max_moves']} in all"
         if ap["times_moved"] >= card["max_moves"]:
             decline(head + ", so no move is left",
                     f"I can't {what}: it was already moved {ap['times_moved']} time{'s' if ap['times_moved'] != 1 else ''}, the most allowed.")
@@ -139,16 +155,16 @@ def solve(task):
         note.append(head + ", so a move is left: passes.")
         doc, sl = slot_of(it, None)
         if card["move_to"] == "same_doctor":
-            where = f"Slot {sl['slot_id']} is with doctor {doc['doctor_id']}; the appointment is with {ap['doctor_id']}; rule 3 needs the same doctor"
+            where = f"(e) Slot {sl['slot_id']} is with doctor {doc['doctor_id']}; the appointment is with {ap['doctor_id']}; rule 3 needs the same doctor"
             same = doc["doctor_id"] == ap["doctor_id"]
         else:
-            where = f"Slot {sl['slot_id']} is in {doc['specialty']}; the appointment is in {ap['specialty']}; rule 3 needs the same specialty"
+            where = f"(e) Slot {sl['slot_id']} is in {doc['specialty']}; the appointment is in {ap['specialty']}; rule 3 needs the same specialty"
             same = doc["specialty"] == ap["specialty"]
         if not same:
             decline(where, f"I can't move appointment {aid} to that slot: the new slot must be "
                            f"{'with the same doctor' if card['move_to'] == 'same_doctor' else 'with a doctor of the same specialty'}.")
             continue
-        note.append(where + ": passes. Allowed.")
+        note.append(where + ": passes. All 5 pass. Allowed.")
         call("move_appointment", {"appointment_id": aid, "slot_id": sl["slot_id"]})
         said.append(f"I moved appointment {aid} to {sl['starts_at']} with {doc['name']}.")
         it["_done"] = True

@@ -11,8 +11,10 @@ import clinic
 import clinic_agent
 import desk2
 import desk2_agent
+import library
+import library_agent
 
-DESKS = {"store": (desk2, desk2_agent), "clinic": (clinic, clinic_agent)}
+DESKS = {"store": (desk2, desk2_agent), "clinic": (clinic, clinic_agent), "library": (library, library_agent)}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--desk", default="store", choices=list(DESKS))
