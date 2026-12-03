@@ -48,7 +48,7 @@ ap.add_argument("--seeds", default="0,1,2")
 ap.add_argument("--conditions", default="plain,guided_nudge")
 ap.add_argument("--batch", type=int, default=36)
 ap.add_argument("--batch-budget", type=float, default=3e8, help="a batch holds at most this many (sequences x tokens squared)")
-ap.add_argument("--mem-gb", type=float, default=40, help="hard cap on this process's GPU memory; 0 = no cap")
+ap.add_argument("--mem-gb", type=float, default=0, help="optional cap on this process's GPU memory in GB; 0 = no cap")
 ap.add_argument("--max-turns", type=int, default=24)
 ap.add_argument("--max-new-tokens", type=int, default=512)
 ap.add_argument("--temperature", type=float, default=0.7)
@@ -74,7 +74,7 @@ tok.padding_side = "left"
 model = AutoModelForCausalLM.from_pretrained(a.model, revision=a.revision, dtype=torch.bfloat16)
 if a.adapter:
     model = PeftModel.from_pretrained(model, a.adapter).merge_and_unload()
-if a.mem_gb:  # on a shared GPU this run must not grow past what it declared
+if a.mem_gb:  # optional: keep this run inside a declared share of a GPU it does not own
     torch.cuda.set_per_process_memory_fraction(min(1.0, a.mem_gb * 2 ** 30 / torch.cuda.get_device_properties(0).total_memory))
 model = model.cuda().eval()
 
