@@ -1,48 +1,24 @@
-"""The scripted careful agent for factory desks. It reads only what the tools return. Before each change it lists
-the conditions this episode's rules page sets, in the page's order, then writes the value and a verdict for each,
-reading other records only when a condition needs them. Standard library only."""
+"""The scripted careful agent for factory desks. It reads only what the tools return. Before each change it copies
+the sentences of that change's rule from this episode's rules page, in the page's order, then writes the value and
+a verdict for each, reading other records only when a sentence needs them. Standard library only."""
 import copy
 import json
 
 from clinic import hours_until
 from clinic_agent import count_hours
-from factory import LETTERS, THEMES, an, fmt_money, key, run_tool, slug, times
+from factory import LETTERS, THEMES, an, condition_text, fmt_money, key, run_tool, slug, times
 
 RULE_NO = {"end": 2, "push": 3, "new": 4}
 field = lambda name: name.replace("_", " ")
 cents = lambda text: int(round(float(text.replace("$", "").replace(",", "")) * 100))
 
 
-def asks(th, act, c):
-    """One condition as the agent restates it in its list."""
-    k = c["kind"]
-    if k == "status":
-        return f"its status is {' or '.join(c['allowed'])}"
-    if k == "ahead":
-        return f"{th.date_verb} more than {c['hours']} hours from now"
-    if k == "count":
-        return f"it was {th.past[act]} fewer than {times(c['most'])} already"
-    if k == "queue":
-        return f"nobody is waiting for the {th.res}"
-    if k == "money":
-        return f"the {th.person} owes nothing" if c["limit"] == 0 else f"the {th.person} owes {fmt_money(c['limit'])} or less"
-    if k == "tier":
-        return f"the {th.person}'s {field(th.tier_field)} is {c['tier']}"
-    if k == "category":
-        return f"the {th.res}'s {field(th.cat_field)} is not {' or '.join(c['barred'])}"
-    if k == "free":
-        return f"the {th.res} has a free place"
-    if k == "tier_category":
-        return f"if the {th.res}'s {field(th.cat_field)} is {' or '.join(c['categories'])}, the {th.person}'s {field(th.tier_field)} is {c['tier']}"
-    return f"the {th.person} has fewer than {c['most']} {th.item}s with status {' or '.join(th.live)}"
-
-
 def checklist(th, act, conds):
-    parts = ([f"the {th.item} is this {th.person}'s own (rule 1)"] if act != "new" else []) + \
-            [f"{asks(th, act, c)} (rule {RULE_NO[act]})" for c in conds]
-    what = f"{th.verb[act]} {an(th.item) if act != 'new' else 'the ' + th.res}"
-    n = len(parts)
-    return f"To {what} the rules ask {n} thing{'s' if n != 1 else ''}: " + "; ".join(f"({LETTERS[i]}) {p}" for i, p in enumerate(parts)) + "."
+    """What the agent writes before a change: rule 1's ownership, then every sentence of that change's rule, copied
+    from the page word for word."""
+    own = [f"Rule 1: (a) the {th.item} must be this {th.person}'s own."] if act != "new" else []
+    quotes = [f'({LETTERS[n]}) "{condition_text(th, act, c)}"' for n, c in enumerate(conds, len(own))]
+    return " ".join(own + [f"Rule {RULE_NO[act]} says:"] + quotes)
 
 
 def solve(task):
@@ -182,6 +158,7 @@ def solve(task):
 
 
 if __name__ == "__main__":
+    import re
     import sys
 
     from factory import grade, make_tasks, rules_text
@@ -192,6 +169,10 @@ if __name__ == "__main__":
         msgs, db, answer = solve(t)
         g = grade(db, answer, t)
         calls += sum("tool_calls" in m for m in msgs)
+        page, notes = rules_text(t["card"], t["today"]), " ".join(m.get("content", "") for m in msgs if m["role"] == "assistant")
+        quoted = re.findall(r'\([a-h]\) "([^"]*)"', notes)
+        assert all(q in page for q in quoted), "a quoted sentence is not on the page"
+        assert len(quoted) == sum(len(t["card"]["rules"][it["type"]]) for it in t["intents"]) * (t["customer_id"] is not None)
         if not g["success"]:
             bad += 1
             print("careful agent failed", t["kind"], g, t["card"], t["user"], "|", answer[-300:])
