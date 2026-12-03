@@ -28,7 +28,8 @@ How to work
 - An order id is not identity. If the message has no email and no first name, last name and zip code, make no change and ask for one of them.
 - Before working on an order, compare its customer_id with the id the find tool returned. If they differ, it is not this customer's order.
 - For a return, compare the order's payment_method_id with the refund method asked for, and check that against rule 5.
-- Make each change once."""
+- Make each change once.
+- The OUTCOME line lists only the orders the customer asked about, each once: done if you made the change, declined if you did not. End your final message with it even when you made no change or had to ask who the customer is."""
 TOOLS_ONLY = HOWTO.replace("- Keep calling tools until", "- Every reply you send must be exactly one tool call. Never write plain text. Use think to write your checks, and reply_to_customer once, at the end, for the final message.\n- Keep calling tools until")
 EXTRA_TOOLS = [
     {"type": "function", "function": {"name": "think", "description": "Write down your reasoning and rule checks. Changes nothing and is not shown to the customer.",
